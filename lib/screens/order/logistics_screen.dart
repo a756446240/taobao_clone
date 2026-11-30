@@ -563,14 +563,12 @@ class _LogisticsScreenState extends State<LogisticsScreen> {
                       if (no.isEmpty) return;
                       setDlg(() => detecting = true);
                       final provider = context.read<CartProvider>();
-                      // 1) 本地按前缀推断，再联网识别覆盖（v1.9.88 起用共享识别）
-                      var company = no.startsWith('YT')
-                          ? '圆通速递'
-                          : no.startsWith('SF')
-                              ? '顺丰速运'
-                              : (no.startsWith('ZTO') || no.startsWith('7'))
-                                  ? '中通快递'
-                                  : it.shipCompany;
+                      // 1) 先按本地单号规则推断（v1.9.151：改用共享 detectLocal，
+                      //    修掉此前 `startsWith('7')` 把中通国际误判成中通快递的问题），
+                      //    再联网识别覆盖
+                      final localGuess = ExpressOnline.detectLocal(no);
+                      var company =
+                          localGuess.$2.isNotEmpty ? localGuess.$2 : it.shipCompany;
                       final detected = await _detectCompany(no);
                       final comCode = detected.$1;
                       if (detected.$2.isNotEmpty) company = detected.$2;
