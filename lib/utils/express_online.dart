@@ -13,6 +13,7 @@ class ExpressOnline {
     'shunfeng': '顺丰速运',
     'yuantong': '圆通速递',
     'zhongtong': '中通快递',
+    'zhongtongguoji': '中通国际',
     'shentong': '申通快递',
     'yunda': '韵达快递',
     'jd': '京东物流',
@@ -41,6 +42,14 @@ class ExpressOnline {
   /// apizero 免费通道（/api/express）支持的公司
   static const _freeComs = {'sf', 'yto', 'zto', 'sto', 'best', 'jt'};
 
+  /// 快递100 查询通道重映射（v1.9.151）：
+  /// 中通国际走的是中国邮政国际互换局网络，用「中通国际」通道查会撞号返回
+  /// 别的包裹（实测 77122546798573 在 zhongtongguoji 通道返「大良A 已签收」、
+  /// 在 ems 通道返「深圳机场」），真实轨迹在 emsguoji / youzhengguoji 里。
+  static const _kd100QueryComs = {
+    'zhongtongguoji': ['emsguoji', 'youzhengguoji'],
+  };
+
   /// 模拟手机浏览器请求头（快递100 对无 UA/Referer 的请求会拦截返回非 JSON）
   static void applyBrowserHeaders(HttpClientRequest req, String referer) {
     req.headers.set(HttpHeaders.userAgentHeader,
@@ -64,6 +73,9 @@ class ExpressOnline {
     if (RegExp(r'^JT\d{9,15}$').hasMatch(w)) return ('jtexpress', '极兔速递');
     if (RegExp(r'^JD[A-Z]{0,3}\d{9,15}$').hasMatch(w)) return ('jd', '京东物流');
     if (RegExp(r'^YD\d{9,15}$').hasMatch(w)) return ('yunda', '韵达快递');
+    // 中通国际：14 位数字 77 开头（实测 77122546798573 / 77122515562757）
+    // v1.9.151：放在申通 15 位规则之前，按长度区分（中通国际 14 位、申通 15 位）
+    if (RegExp(r'^77\d{12}$').hasMatch(w)) return ('zhongtongguoji', '中通国际');
     // 申通：15 位数字，77 开头（实测 773442217376054）
     if (RegExp(r'^77\d{13}$').hasMatch(w)) return ('shentong', '申通快递');
     // 中通：14 位数字，73/75/78/79 开头（实测 79033349096068）
@@ -219,74 +231,23 @@ class ExpressOnline {
     return null;
   }
 
-  /// uapis.cn 免费快递接口（2026-09-24 实测可用）：
-  /// 免 key、自动识别公司、返回完整真实轨迹；顺丰必须带 phone 手机尾号。
-  /// 返回 [{time, tag, text}] 最新在前；失败返回 null
-  static Future<List<Map<String, String>>?> _fetchUapis(String waybill,
-      {String phone4 = ''}) async {
-    try {
-      var url =
-          'https://uapis.cn/api/v1/misc/tracking/query?tracking_number=$waybill';
-      if (phone4.isNotEmpty) url += '&phone=$phone4';
-      final client = HttpClient()
-        ..connectionTimeout = const Duration(seconds: 10);
-      final req = await client.getUrl(Uri.parse(url));
-      applyBrowserHeaders(req, 'https://uapis.cn/');
-      final resp = await req.close().timeout(const Duration(seconds: 10));
-      final body = await resp.transform(utf8.decoder).join();
-      client.close();
-      final j = jsonDecode(body);
-      if (j is! Map) return null;
-      final tracks = j['tracks'];
-      if (tracks is! List || tracks.isEmpty) return null;
-      final status = (j['status'] ?? '').toString();
-      final statusCode = (j['status_code'] ?? '').toString();
-      return [
-        for (var i = 0; i < tracks.length; i++)
-          {
-            'time': (tracks[i]['time'] ?? '').toString(),
-            'tag': i == 0 ? _tagFromUapis(status, statusCode) : '',
-            'text': (tracks[i]['context'] ?? '').toString(),
-          }
-      ];
-    } catch (_) {
-      return null;
-    }
-  }
-
-  /// uapis.cn 状态 → 首条 tag（驱动 summarize / 物流页阶段展示）
-  static String _tagFromUapis(String status, String statusCode) {
-    if (statusCode == 'delivered' ||
-        status.contains('完成') ||
-        status.contains('签收')) {
-      return '已签收';
-    }
-    if (statusCode == 'out_for_delivery' ||
-        status.contains('派送') ||
-        status.contains('派件')) {
-      return '派送中';
-    }
-    if (statusCode == 'picked_up' || status.contains('揽收')) {
-      return '已揽收';
-    }
-    return '运输中';
-  }
-
-  /// 联网查询实时物流轨迹（v1.9.151：uapis.cn 优先——免 key、自动识别公司、
-  /// 返回真实轨迹；快递100 m 站/autonumber 已失效，apizero 匿名额度限流仅作兜底）
+  /// 联网查询实时物流轨迹（v1.9.143：通道顺序调整为快递100 m 站优先——
+  /// 免费无配额，圆通等可直接出轨迹（实测真实单号 13 条）；
+  /// apizero 匿名 30 次/天容易 429，留给顺丰/中通/申通这些要手机号的兜底）
   /// 返回 [{time, tag, text}] 最新在前；失败返回 null
   static Future<List<Map<String, String>>?> fetchTraces(
       String comCode, String waybill,
       {String phone4 = ''}) async {
-    // 1) uapis.cn 优先（自动识别公司，无需本地 comCode）
-    final u = await _fetchUapis(waybill, phone4: phone4);
-    if (u != null) return u;
-    // 2) 快递100 m 站兜底（免费无配额）
+    // 1) 快递100 m 站优先（免费无配额）
     if (comCode.isNotEmpty) {
-      final kd = await _fetchKuaidi100(comCode, waybill);
-      if (kd != null) return kd;
+      // v1.9.151：中通国际等特殊公司走重映射通道（避免撞号返回别的包裹）
+      final cands = _kd100QueryComs[comCode] ?? [comCode];
+      for (final c in cands) {
+        final kd = await _fetchKuaidi100(c, waybill);
+        if (kd != null) return kd;
+      }
     }
-    // 3) apizero（显式 com 免费通道 → pro → 自动识别兜底）
+    // 2) apizero（显式 com 免费通道 → pro → 自动识别兜底）
     Map<String, dynamic>? r;
     final apCom = _apizeroCom[comCode] ?? '';
     if (apCom.isNotEmpty) {
@@ -297,15 +258,18 @@ class ExpressOnline {
           r = await _fetchApizero(waybill, com: apCom, phone4: phone4);
           if (r != null && r['upgrade'] == true) r = null;
         }
-        r ??=
-            await _fetchApizero(waybill, pro: true, com: apCom, phone4: phone4);
+        r ??= await _fetchApizero(waybill,
+            pro: true, com: apCom, phone4: phone4);
       } else {
         // 京东/韵达/EMS 等只有 pro 通道
-        r = await _fetchApizero(waybill, pro: true, com: apCom, phone4: phone4);
+        r = await _fetchApizero(waybill,
+            pro: true, com: apCom, phone4: phone4);
       }
     }
-    if (r == null || r['traces'] is! List) {
-      // 公司未知或显式通道失败：旧自动识别链路兜底
+    if (comCode.isEmpty && (r == null || r['traces'] is! List)) {
+      // 只有完全不知道是哪家公司时才用 apizero 自动识别兜底；
+      // 已知公司（尤其中通国际这类免费通道无数据的）→ 直接返回 null，
+      // 避免 apizero auto 按单号撞到不相干包裹（用户反馈「随机到别的物流」）
       r = await _fetchApizero(waybill);
       if (r != null && r['upgrade'] == true) {
         r = await _fetchApizero(waybill, pro: true);
