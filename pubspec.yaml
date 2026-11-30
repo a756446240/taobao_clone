@@ -1,7 +1,7 @@
 name: taobao_clone
 description: 1:1 复刻淘宝 App 的全新架构 Flutter 项目（练习用）
 publish_to: "none"
-version: 1.9.169+210
+version: 1.9.151+192
 
 environment:
   sdk: ">=3.0.0 <4.0.0"
@@ -15,7 +15,7 @@ dependencies:
   # 网络图片缓存
   cached_network_image: ^3.3.1
   # 本地存储（搜索历史、收藏）
-  shared_preferences: 2.5.5
+  shared_preferences: ^2.2.2
 
   cupertino_icons: ^1.0.6
   # 视频播放（微淘 AI 视频轮播）
@@ -37,21 +37,10 @@ dev_dependencies:
     sdk: flutter
   flutter_lints: ^3.0.1
 
-# v1.9.167：固定会漂移的原生插件版本，避免云端 pub get 拉到带 Swift 6 语法的新版导致编译失败。
-# 云端 GitHub Actions 每次 pub get 重新解析（仓库不提交 lock），这些包会漂移到新版本：
-# - shared_preferences_foundation 2.6.1：messages.g.swift 报 "Unexpected ',' separator"
-# - video_player_avfoundation 2.12.3：用了 @isolated/@isolation 宏（Swift 6），编译报错
-# - image_picker_ios 0.8.13+13：同上风险，锁定到 10-16 成功构建的版本
-dependency_overrides:
-  shared_preferences_foundation: 2.5.7
-  video_player_avfoundation: 2.12.1
-  image_picker_ios: 0.8.13+12
-
 flutter:
   uses-material-design: true
 
   assets:
-    - assets/icons/
     - assets/images/
     - assets/images/remote/
     - assets/images/orders/
