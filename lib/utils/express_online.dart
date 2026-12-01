@@ -8,6 +8,10 @@ import 'dart:io';
 class ExpressOnline {
   ExpressOnline._();
 
+  /// uapis.cn API Key（https://uapis.cn 免费注册，控制台 → API Keys 复制，uapi- 开头）。
+  /// 访客每月仅 2 次，带 Key 后每月免费约 87 次（个人查单够用）。
+  static const _uapiKey = 'uapi-u0iekzshz4AGBZ9shStPEjNZzhRPIBiJ4Ywi8pwx';
+
   /// 快递100 comCode → 中文公司名
   static const comCodeNames = {
     'shunfeng': '顺丰速运',
@@ -231,14 +235,76 @@ class ExpressOnline {
     return null;
   }
 
-  /// 联网查询实时物流轨迹（v1.9.143：通道顺序调整为快递100 m 站优先——
+  /// uapis.cn 免费快递接口：免 key 自动识别公司、返回完整真实轨迹；
+  /// 顺丰必须带 phone 手机尾号。带 API Key 后不受访客 2 次/月限制。
+  /// 返回 [{time, tag, text}] 最新在前；失败/限流返回 null
+  static Future<List<Map<String, String>>?> _fetchUapis(String waybill,
+      {String phone4 = ''}) async {
+    try {
+      var url =
+          'https://uapis.cn/api/v1/misc/tracking/query?tracking_number=$waybill';
+      if (phone4.isNotEmpty) url += '&phone=$phone4';
+      final client = HttpClient()
+        ..connectionTimeout = const Duration(seconds: 10);
+      final req = await client.getUrl(Uri.parse(url));
+      applyBrowserHeaders(req, 'https://uapis.cn/');
+      if (_uapiKey.isNotEmpty) {
+        req.headers.set(HttpHeaders.authorizationHeader, 'Bearer $_uapiKey');
+      }
+      final resp = await req.close().timeout(const Duration(seconds: 10));
+      final body = await resp.transform(utf8.decoder).join();
+      client.close();
+      final j = jsonDecode(body);
+      if (j is! Map) return null;
+      // 错误响应带 code 字段（访客限流/鉴权失败等），判失败走兜底通道
+      if (j['code'] != null) return null;
+      final tracks = j['tracks'];
+      if (tracks is! List || tracks.isEmpty) return null;
+      final status = (j['status'] ?? '').toString();
+      final statusCode = (j['status_code'] ?? '').toString();
+      return [
+        for (var i = 0; i < tracks.length; i++)
+          {
+            'time': (tracks[i]['time'] ?? '').toString(),
+            'tag': i == 0 ? _tagFromUapis(status, statusCode) : '',
+            'text': (tracks[i]['context'] ?? '').toString(),
+          }
+      ];
+    } catch (_) {
+      return null;
+    }
+  }
+
+  /// uapis.cn 状态 → 首条 tag（驱动 summarize / 物流页阶段展示）
+  static String _tagFromUapis(String status, String statusCode) {
+    if (statusCode == 'delivered' ||
+        status.contains('完成') ||
+        status.contains('签收')) {
+      return '已签收';
+    }
+    if (statusCode == 'out_for_delivery' ||
+        status.contains('派送') ||
+        status.contains('派件')) {
+      return '派送中';
+    }
+    if (statusCode == 'picked_up' || status.contains('揽收')) {
+      return '已揽收';
+    }
+    return '运输中';
+  }
+
+  /// 联网查询实时物流轨迹（v1.9.151：uapis.cn 优先——自动识别公司、返回真实轨迹；
+  /// 快递100 m 站/apizero 兜底——
   /// 免费无配额，圆通等可直接出轨迹（实测真实单号 13 条）；
   /// apizero 匿名 30 次/天容易 429，留给顺丰/中通/申通这些要手机号的兜底）
   /// 返回 [{time, tag, text}] 最新在前；失败返回 null
   static Future<List<Map<String, String>>?> fetchTraces(
       String comCode, String waybill,
       {String phone4 = ''}) async {
-    // 1) 快递100 m 站优先（免费无配额）
+    // 1) uapis.cn 优先（自动识别公司，中通国际等特殊单号也能正确查）
+    final u = await _fetchUapis(waybill, phone4: phone4);
+    if (u != null) return u;
+    // 2) 快递100 m 站兜底（免费无配额）
     if (comCode.isNotEmpty) {
       // v1.9.151：中通国际等特殊公司走重映射通道（避免撞号返回别的包裹）
       final cands = _kd100QueryComs[comCode] ?? [comCode];
