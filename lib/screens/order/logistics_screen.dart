@@ -250,11 +250,7 @@ class _LogisticsScreenState extends State<LogisticsScreen> {
       }
       if (!mounted) return;
       setState(() {});
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-        content: Text(firstTag.contains('签收') ? '物流已联网更新：快递已签收' : '物流已联网更新'),
-        duration: const Duration(seconds: 2),
-        behavior: SnackBarBehavior.floating,
-      ));
+      // v1.9.171：隐藏「物流已联网更新」浮层提示（用户反馈不要显示，静默更新即可）
     } finally {
       _refreshingOnline = false;
     }
@@ -339,10 +335,13 @@ class _LogisticsScreenState extends State<LogisticsScreen> {
     return '还剩${diff.inDays}天${diff.inHours % 24}小时自动确认';
   }
 
-  /// 地图气泡（对齐真实淘宝：预计后天送达/预计今天送达/已送达）
+  /// 地图气泡（对齐真实淘宝：已送达/派送中预计今天/运输中）
+  /// v1.9.171：运输中不再瞎报「预计后天送达」——清关/干线等国际件可能停很多天，
+  /// 跟真实物流对不上，改为诚实显示「运输中」。
   String get _etaBubble => switch (_stage) {
         4 => '已送达',
-        3 => '预计今天送达',
+        3 => '派送中 预计今天送达',
+        2 => '运输中',
         _ => '预计后天送达',
       };
 
