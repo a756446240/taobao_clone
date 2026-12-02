@@ -666,7 +666,28 @@ class _OrderDetailScreenState extends State<OrderDetailScreen> {
       // 未发货不展示物流（对齐真实淘宝），备货文案
       return '商家正在备货，将在承诺时间内尽快发货';
     }
+    // v1.9.172：从真实轨迹提炼「包裹清关中.」式小字（对齐真实淘宝物流条副标题）
+    final sub = _subTextFromTraces();
+    if (sub.isNotEmpty) return sub;
     return l.isEmpty ? '包裹正在运输途中，请耐心等待' : l;
+  }
+
+  /// 从抓包/联网轨迹首条提炼「包裹清关中.」式小字（对齐真实淘宝物流条副标题）
+  String _subTextFromTraces() {
+    final raw = _item.logisticsTraces ?? '';
+    if (raw.isEmpty) return '';
+    try {
+      final list = jsonDecode(raw) as List;
+      if (list.isEmpty) return '';
+      final firstText = (list.first['text'] ?? '').toString();
+      if (firstText.contains('清关')) return '包裹清关中.';
+      if (firstText.contains('签收')) return '包裹已签收.';
+      if (firstText.contains('派送') || firstText.contains('派件')) return '包裹派送中.';
+      if (firstText.contains('揽收') || firstText.contains('揽件')) return '包裹已揽收.';
+      return '包裹运输中.';
+    } catch (_) {
+      return '';
+    }
   }
 
   /// 根据物流文字推断阶段标签和图标
@@ -692,6 +713,11 @@ class _OrderDetailScreenState extends State<OrderDetailScreen> {
     }
     if (l.contains('签收') || t.contains('签收')) {
       return ('已签收', Icons.check_circle);
+    }
+    // v1.9.172：订单状态为「已发货」（发货后仍在运输/清关），物流条标题
+    // 对齐真实淘宝显示「已发货」，不再笼统显示「运输中」（用户反馈对不上）
+    if (t.contains('发货')) {
+      return ('已发货', Icons.local_shipping_outlined);
     }
     if (l.contains('异常')) {
       return ('物流异常', Icons.error_outline);
