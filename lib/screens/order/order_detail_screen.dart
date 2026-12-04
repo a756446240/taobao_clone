@@ -297,67 +297,100 @@ class _OrderDetailScreenState extends State<OrderDetailScreen> {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           // v1.9.111：倒计时已移至 AppBar 下方置顶（黑色细体），此处不再显示
-          // 物流状态行（单击 → 物流详情页，对齐真实淘宝；双击换选项）
-          // v1.9.134：待发货/待付款隐藏此行
+                    // ============ v1.9.173：物流状态卡（对齐真实淘宝新版布局）============
+          // 已发货/运输中/派送中：状态大字(黑) + 最新动态小字 + 竖向虚线 + 「送至」地址
+          // 已签收：状态大字(橙) + 地址并入状态行（对齐真实淘宝已签收单）
           if (showLogisticsRow)
             GestureDetector(
               onTap: () => Navigator.of(context).push(
                 MaterialPageRoute(
-                    builder: (_) =>
-                        LogisticsScreen(item: _item, shopName: _shop.shopName)),
+                    builder: (_) => LogisticsScreen(
+                        item: _item, shopName: _shop.shopName)),
               ),
-              onDoubleTap: () => _showOptionPicker(
-                title: '修改物流状态',
-                options: logisticsOptions,
-                currentValue: _item.logistics,
-                onSave: (v) => provider.updateOrderItem(_item, logistics: v),
-              ),
-              child: Row(
+              child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  // v1.9.141：图标 alpha 增强为实心纯橙 #FF5000（解决发虚），
-                  // 尺寸加大：卡车 18x16→24x21，签收箱 16x16→21x21
-                  Padding(
-                    padding: const EdgeInsets.only(top: 1),
-                    child: Image.asset(
-                        stage.$1.contains('签收')
-                            ? 'assets/images/icons/logistics_signed.png'
-                            : 'assets/images/icons/logistics_truck.png',
-                        width: stage.$1.contains('签收') ? 21 : 24,
-                        height: 21),
-                  ),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: Text.rich(
-                      TextSpan(children: [
-                        // v1.9.138：对齐真实淘宝——阶段词橙色 w600，
-                        // 后面内容是常规体深灰不是粗体（137 加粗加错了）
-                        TextSpan(
-                            text: '${stage.$1}  ',
-                            style: const TextStyle(
-                                fontSize: 14,
-                                color: Color(0xFFFF5000),
-                                fontWeight: FontWeight.w600)),
-                        TextSpan(
-                          text: _bannerLogisticsText,
-                          style: const TextStyle(
-                              fontSize: 14,
-                              color: Color(0xFF333333),
-                              fontWeight: FontWeight.w400),
+                  // 状态行：图标 + 状态大字（签收橙 / 其余黑）+ 查看箭头
+                  Row(
+                    children: [
+                      Image.asset(
+                          stage.$1.contains('签收')
+                              ? 'assets/images/icons/logistics_signed.png'
+                              : 'assets/images/icons/logistics_truck.png',
+                          width: stage.$1.contains('签收') ? 21 : 24,
+                          height: 21),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: GestureDetector(
+                          onDoubleTap: () => _showOptionPicker(
+                            title: '修改物流状态',
+                            options: logisticsOptions,
+                            currentValue: _item.logistics,
+                            onSave: (v) =>
+                                provider.updateOrderItem(_item, logistics: v),
+                          ),
+                          child: Text.rich(
+                            TextSpan(children: [
+                              TextSpan(
+                                text: stage.$1,
+                                style: TextStyle(
+                                    fontSize:
+                                        stage.$1.contains('签收') ? 14 : 16,
+                                    color: stage.$1.contains('签收')
+                                        ? const Color(0xFFFF5000)
+                                        : const Color(0xFF1A1A1A),
+                                    fontWeight: FontWeight.w600),
+                              ),
+                              // 已签收：地址并入状态行
+                              if (stage.$1.contains('签收'))
+                                TextSpan(
+                                  text:
+                                      '  ${_item.address.isEmpty ? '中房大厦C座1001' : _item.address.replaceAll('\n', ' ')}',
+                                  style: const TextStyle(
+                                      fontSize: 14,
+                                      color: Color(0xFF1A1A1A),
+                                      fontWeight: FontWeight.w500),
+                                ),
+                            ]),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                          ),
                         ),
-                      ]),
-                      // v1.9.111：物流行只显示一行，超出省略号（对齐真实淘宝）
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                    ),
+                      ),
+                      if (!stage.$1.contains('签收'))
+                        const Text('查看',
+                            style: TextStyle(
+                                fontSize: 12, color: Color(0xFF999999))),
+                      const Icon(Icons.chevron_right,
+                          size: 16, color: Color(0xFFCCCCCC)),
+                    ],
                   ),
-                  const Icon(Icons.chevron_right,
-                      size: 16, color: Color(0xFFcccccc)),
+                  // 已发货/运输中：最新物流动态小字（同步最新轨迹）
+                  if (!stage.$1.contains('签收'))
+                    Padding(
+                      padding: const EdgeInsets.only(left: 32, top: 5),
+                      child: Text(
+                        _latestTraceText(),
+                        style: const TextStyle(
+                            fontSize: 13, color: Color(0xFF999999)),
+                      ),
+                    ),
+                  // 已发货/运输中：竖向虚线（卡车图标正下方 → 地址图标）
+                  if (!stage.$1.contains('签收'))
+                    Padding(
+                      padding: const EdgeInsets.only(left: 25, top: 5),
+                      child: SizedBox(
+                        width: 2,
+                        height: 20,
+                        child: CustomPaint(
+                            painter: _DashVerticalLinePainter()),
+                      ),
+                    ),
                 ],
               ),
             ),
-          // 地址区（单击展开/收起完整信息，双击手动输入：第一行收件人，其余地址）
           if (showLogisticsRow) const SizedBox(height: 14),
+          // 地址区（单击展开/收起，双击编辑）
           GestureDetector(
             onTap: () => setState(() => _addressExpanded = !_addressExpanded),
             onDoubleTap: () => _editText(
@@ -379,29 +412,28 @@ class _OrderDetailScreenState extends State<OrderDetailScreen> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                // v1.9.112：地址行前加定位图标（贴图，对齐真实淘宝）
-                Row(
-                  children: [
-                    Image.asset('assets/images/icon_location.png',
-                        width: 16, height: 18),
-                    const SizedBox(width: 5),
-                    Expanded(
-                      child: Text(
-                        _item.address.isEmpty
-                            ? '中房大厦C座1001'
-                            : _item.address.replaceAll('\n', ' '),
-                        style: const TextStyle(
-                            fontSize: 15,
-                            fontWeight: FontWeight.w500,
-                            color: Color(0xFF1A1A1A)),
+                // 地址行：已发货/运输中带「送至」前缀 + 定位图标；已签收已并入状态行
+                if (!stage.$1.contains('签收')) ...[
+                  Row(
+                    children: [
+                      Image.asset('assets/images/icon_location.png',
+                          width: 16, height: 18),
+                      const SizedBox(width: 5),
+                      Expanded(
+                        child: Text(
+                          '送至 ${_item.address.isEmpty ? '中房大厦C座1001' : _item.address.replaceAll('\n', ' ')}',
+                          style: const TextStyle(
+                              fontSize: 15,
+                              fontWeight: FontWeight.w500,
+                              color: Color(0xFF1A1A1A)),
+                        ),
                       ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 4),
+                    ],
+                  ),
+                  const SizedBox(height: 4),
+                ],
                 Row(
                   children: [
-                    // v1.9.112：收件人名字全部显示（不截断），手机号完整掩码显示
                     Text(
                       _item.receiver.isEmpty ? '黑山灰' : _item.receiver,
                       maxLines: 1,
@@ -424,8 +456,6 @@ class _OrderDetailScreenState extends State<OrderDetailScreen> {
                               fontSize: 10, color: Color(0xFF999999))),
                     ),
                     const SizedBox(width: 6),
-                    // v1.9.113：取件出示虚拟号改橘色实线框（对齐真实淘宝，
-                    // 用户反馈虚线框不对）
                     Container(
                       padding: const EdgeInsets.symmetric(
                           horizontal: 5, vertical: 1),
@@ -448,7 +478,7 @@ class _OrderDetailScreenState extends State<OrderDetailScreen> {
                     ),
                   ],
                 ),
-                // 展开区：完整收货信息（对齐真实淘宝点击地址展开）
+                // 展开区：完整收货信息
                 AnimatedCrossFade(
                   firstChild: const SizedBox(width: double.infinity),
                   secondChild: Container(
@@ -485,7 +515,7 @@ class _OrderDetailScreenState extends State<OrderDetailScreen> {
               ],
             ),
           ),
-          // v1.9.120：承诺发货行移出地址卡，独立白卡见 _buildDeliveryPromiseCard
+// v1.9.120：承诺发货行移出地址卡，独立白卡见 _buildDeliveryPromiseCard
         ],
       ),
     );
@@ -690,6 +720,42 @@ class _OrderDetailScreenState extends State<OrderDetailScreen> {
     }
   }
 
+  /// v1.9.173：抓包/联网轨迹首条（最新）文案，清洗掉 [中国]/[日本] 等方括号前缀
+  String _firstTraceText() {
+    final raw = _item.logisticsTraces ?? '';
+    if (raw.isEmpty) return '';
+    try {
+      final list = jsonDecode(raw) as List;
+      if (list.isEmpty) return '';
+      final t = (list.first['text'] ?? '').toString();
+      return t.replaceAll(RegExp(r'\[[^\]]*\]'), '').trim();
+    } catch (_) {
+      return '';
+    }
+  }
+
+  /// v1.9.173：状态卡「最新物流动态」小字，对齐真实淘宝物流条副标题文案
+  /// （等待揽收中 / 包裹清关中 / 包裹派送中 / 包裹已签收 / 包裹已揽收）
+  String _latestTraceText() {
+    final trace = _firstTraceText();
+    if (trace.isNotEmpty) {
+      if (trace.contains('签收')) return '包裹已签收';
+      if (trace.contains('派送') || trace.contains('派件')) return '包裹派送中';
+      if (trace.contains('清关')) return '包裹清关中';
+      if (trace.contains('揽收') || trace.contains('揽件')) return '包裹已揽收';
+      if (trace.contains('出库')) return '等待揽收中';
+      if (trace.contains('起飞') || trace.contains('落地')) return '包裹运输中';
+      return trace;
+    }
+    // 无轨迹兜底：按状态词
+    final l = _item.logistics;
+    if (l.contains('揽件')) return '等待揽收中';
+    if (l.contains('派送')) return '包裹派送中';
+    if (l.contains('签收')) return '包裹已签收';
+    if (l.contains('异常')) return '物流异常';
+    return '包裹运输中';
+  }
+
   /// 根据物流文字推断阶段标签和图标
   (String, IconData) _logisticsStage() {
     final l = _item.logistics;
@@ -704,6 +770,17 @@ class _OrderDetailScreenState extends State<OrderDetailScreen> {
     // 待发货/待付款：固定等待发货（v1.9.86 修复：'待发货'含'发货'曾被误判成运输中）
     if (category == '待发货' || category == '待付款') {
       return ('等待发货', Icons.access_time);
+    }
+    // v1.9.173：优先从最新轨迹判断阶段（同步最新物流信息）
+    final trace = _firstTraceText();
+    if (trace.isNotEmpty) {
+      if (trace.contains('签收')) return ('已签收', Icons.check_circle);
+      if (trace.contains('派送') || trace.contains('派件')) {
+        return ('派送中', Icons.electric_moped_outlined);
+      }
+      if (trace.contains('揽收') || trace.contains('揽件')) {
+        return ('已揽件', Icons.inventory_2_outlined);
+      }
     }
     if (l.contains('揽件')) {
       return ('已揽件', Icons.inventory_2_outlined);
@@ -3725,4 +3802,29 @@ class _OrderDetailScreenState extends State<OrderDetailScreen> {
       ),
     );
   }
+}
+
+/// v1.9.173：物流状态卡「竖向虚线」（卡车图标正下方 → 地址图标）
+class _DashVerticalLinePainter extends CustomPainter {
+  @override
+  void paint(Canvas canvas, Size size) {
+    final paint = Paint()
+      ..color = const Color(0xFFD9D9D9)
+      ..strokeWidth = 1
+      ..strokeCap = StrokeCap.round;
+    const dash = 3.0;
+    const gap = 3.0;
+    var y = 0.0;
+    while (y < size.height) {
+      canvas.drawLine(
+        Offset(size.width / 2, y),
+        Offset(size.width / 2, (y + dash).clamp(0.0, size.height)),
+        paint,
+      );
+      y += dash + gap;
+    }
+  }
+
+  @override
+  bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
 }
