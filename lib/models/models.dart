@@ -164,6 +164,7 @@ class OrderItem {
   bool showShipTime; // 是否显示发货时间行（眼睛开关可隐藏）
   String address; // 地址
   String receiver; // 收件人
+  String phone; // 收件人手机号（v1.9.152：默认空=显示脱敏 86-186****5652，可编辑改完整号）
   bool isSigned; // 是否已签收
   String returnText; // 7天无理由/15天退货 文字
   String deliveryText; // 签收/派送文字
@@ -316,6 +317,7 @@ class OrderItem {
     this.showShipTime = true,
     this.address = '',
     this.receiver = '',
+    this.phone = '',
     this.isSigned = false,
     this.returnText = '7天无理由退货',
     this.deliveryText = '',
