@@ -440,9 +440,9 @@ class _OrderDetailScreenState extends State<OrderDetailScreen> {
                       style: const TextStyle(
                           fontSize: 12, color: Color(0xFF666666)),
                     ),
-                    const Text(' 86-186****5652',
+                    Text(' ${_maskPhone()}',
                         style:
-                            TextStyle(fontSize: 12, color: Color(0xFF666666))),
+                            const TextStyle(fontSize: 12, color: Color(0xFF666666))),
                     const SizedBox(width: 6),
                     Container(
                       padding: const EdgeInsets.symmetric(
@@ -495,7 +495,7 @@ class _OrderDetailScreenState extends State<OrderDetailScreen> {
                         _addrInfoRow('收货人',
                             _item.receiver.isEmpty ? '黑山灰' : _item.receiver),
                         const SizedBox(height: 6),
-                        _addrInfoRow('手机号', '86-186****5652（号码保护中）'),
+                        _addrInfoRow('手机号', '${_maskPhone()}（号码保护中）'),
                         const SizedBox(height: 6),
                         _addrInfoRow(
                             '收货地址',
@@ -503,7 +503,7 @@ class _OrderDetailScreenState extends State<OrderDetailScreen> {
                                 ? '中房大厦C座1001'
                                 : _item.address.replaceAll('\n', ' ')),
                         const SizedBox(height: 6),
-                        _addrInfoRow('虚拟号', '86-186****5652（取件出示）'),
+                        _addrInfoRow('虚拟号', '${_maskPhone()}（取件出示）'),
                       ],
                     ),
                   ),
@@ -690,7 +690,7 @@ class _OrderDetailScreenState extends State<OrderDetailScreen> {
       final addr = _item.address.isEmpty
           ? '中房大厦C座1001'
           : _item.address.replaceAll('\n', ' ');
-      return '$recv 86-186****5652 送至 $addr';
+      return '$recv ${_maskPhone()} 送至 $addr';
     }
     if (category == '待发货' || category == '待付款') {
       // 未发货不展示物流（对齐真实淘宝），备货文案
@@ -3149,6 +3149,21 @@ class _OrderDetailScreenState extends State<OrderDetailScreen> {
     );
   }
 
+  /// 收件人手机号脱敏显示（v1.9.152）：
+  /// 空 → 默认「86-186****5652」；有值 → 取后 11 位，显示 86-前3位****后4位
+  String _maskPhone() {
+    final p = _item.phone;
+    if (p.isEmpty) return '86-186****5652';
+    final digits = p.replaceAll(RegExp(r'[^0-9]'), '');
+    final last11 = digits.length >= 11
+        ? digits.substring(digits.length - 11)
+        : digits;
+    if (last11.length >= 7) {
+      return '86-${last11.substring(0, 3)}****${last11.substring(last11.length - 4)}';
+    }
+    return p;
+  }
+
   void _editText(String title, String initial, ValueChanged<String> onSave,
       {int maxLines = 1}) {
     if (AppLock.blocked(context)) return; // v1.9.164 锁定防误触
@@ -3449,6 +3464,15 @@ class _OrderDetailScreenState extends State<OrderDetailScreen> {
                       _editTile(Icons.person, '修改收件人', () {
                         _editText('修改收件人', _item.receiver, (v) {
                           provider.updateOrderItem(_item, receiver: v);
+                        });
+                      }),
+                      _editTile(Icons.phone, '修改手机号', () {
+                        // v1.9.152：手机号原本硬编码 86-186****5652 无法改，
+                        // 现新增 phone 字段，录入完整号码后详情页脱敏显示
+                        _editText('修改手机号（完整号码）',
+                            _item.phone.isEmpty ? '186****5652' : _item.phone,
+                            (v) {
+                          provider.updateOrderItem(_item, phone: v);
                         });
                       }),
                       _editTile(Icons.access_time, '修改送达文字', () {
