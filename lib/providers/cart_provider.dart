@@ -989,6 +989,7 @@ class CartProvider extends ChangeNotifier {
     bool? showShipTime,
     String? address,
     String? receiver,
+    String? phone,
     bool? isSigned,
     String? returnText,
     String? deliveryText,
@@ -1082,6 +1083,7 @@ class CartProvider extends ChangeNotifier {
     if (showShipTime != null) item.showShipTime = showShipTime;
     if (address != null) item.address = address;
     if (receiver != null) item.receiver = receiver;
+    if (phone != null) item.phone = phone;
     if (isSigned != null) item.isSigned = isSigned;
     if (returnText != null) item.returnText = returnText;
     if (deliveryText != null) item.deliveryText = deliveryText;
@@ -1172,9 +1174,11 @@ class CartProvider extends ChangeNotifier {
     if (giftImage != null) item.giftImage = giftImage;
     if (giftTitle != null) item.giftTitle = giftTitle;
     if (discountDetails != null) item.discountDetails = discountDetails;
-    // 实付款规则：
-    // 1) 直接修改实付价（price）时，以录入值为准，绝不再用其它字段重算覆盖
-    // 2) 修改商品总价/运费/优惠等组成项时，才自动重算实付款
+    // 实付款规则（v1.9.152）：
+    // 1) 实付价（price）与实付款（actualTotal）完全独立，互不联动——
+    //    直接改实付价绝不动实付款，直接改实付款绝不动实付价
+    //    （两者会因支付优惠等原因不同，须各自单独编辑）
+    // 2) 只有修改商品总价/店铺优惠/平台优惠/运费等组成项时，才重算实付价
     final priceComposingChanged = productTotal != null ||
         shopDiscount != null ||
         showShopDiscount != null ||
@@ -1185,18 +1189,19 @@ class CartProvider extends ChangeNotifier {
     if (price == null && priceComposingChanged) {
       _recalcPaidAmount(item);
     }
-    // 实付款全局联动（v1.9.80）：直接改实付价或组成项重算后，
-    // 同步刷新所在店铺的整单实付 actualTotal，
-    // 详情页下方实付款 + 订单列表合计立即跟随变化
-    if (price != null || priceComposingChanged) {
-      _syncShopActualTotal(item);
-    }
+    // v1.9.152：移除「改实付价即同步 actualTotal」的联动——
+    // 此前改实付价会把实付款重算成「实付价之和+运费」，漏减支付优惠，
+    // 导致有支付优惠时实付价/实付款被强行拉平，两者无法各自独立。
+    // 现在实付款只通过「修改实付款」入口（updateShop.actualTotal）单独改。
     _persist();
     notifyListeners();
   }
 
   /// 把 item 所在店铺的 actualTotal 重算为各商品实付价之和 + 运费
   /// （v1.9.96：运费只进实付款 actualTotal，不进实付价 price——对齐真实淘宝）
+  /// v1.9.152：已停用——实付价/实付款改为完全独立，实付款仅通过「修改实付款」单独改；
+  /// 保留此方法以备未来需要重新启用联动时使用。
+  // ignore: unused_element
   void _syncShopActualTotal(OrderItem item) {
     for (final shop in _shops) {
       if (shop.items.contains(item)) {
